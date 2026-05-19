@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dark Web Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #f0f4ff;
+    --surface: #ffffff;
+    --surface2: #e8eeff;
+    --border: #c5d0f5;
+    --blue: #2952ff;
+    --blue-light: #eef1ff;
+    --blue-dark: #1a35cc;
+    --red: #ff2d55;
+    --red-light: #fff0f3;
+    --green: #00c853;
+    --green-light: #e8fff0;
+    --yellow: #ff9500;
+    --yellow-light: #fff8ee;
+    --text: #0f1735;
+    --text-mid: #4a5280;
+    --text-dim: #8890b5;
+    --shadow: 0 4px 24px rgba(41,82,255,0.10);
+    --shadow-lg: 0 8px 40px rgba(41,82,255,0.15);
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Space Grotesk', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+
+  .navbar {
+    background: var(--blue);
+    padding: 0 2rem;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 2px 16px rgba(41,82,255,0.3);
+  }
+
+  .nav-logo {
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: 1px;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .nav-logo .icon {
+    width: 28px; height: 28px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1rem;
+  }
+
+  .nav-right { display: flex; align-items: center; gap: 1rem; }
+
+  .live-badge {
+    background: var(--green);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    padding: 0.25rem 0.7rem;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .live-dot {
+    width: 6px; height: 6px;
+    background: #fff;
+    border-radius: 50%;
+    animation: blink 1.5s infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  .nav-time { color: rgba(255,255,255,0.75); font-size: 0.75rem; font-family: var(--mono); }
+
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+
+  .page-title { margin-bottom: 1.5rem; }
+  .page-title h1 { font-size: 1.6rem; font-weight: 700; color: var(--text); margin-bottom: 0.2rem; }
+  .page-title p  { color: var(--text-dim); font-size: 0.85rem; }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 1.3rem 1.4rem;
+    box-shadow: var(--shadow);
+    transition: transform 0.2s, box-shadow 0.2s;
+    animation: slideUp 0.4s ease forwards;
+    opacity: 0;
+  }
+
+  .stat-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+  .stat-card:nth-child(1) { animation-delay: 0.05s; }
+  .stat-card:nth-child(2) { animation-delay: 0.10s; }
+  .stat-card:nth-child(3) { animation-delay: 0.15s; }
+  .stat-card:nth-child(4) { animation-delay: 0.20s; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .stat-icon {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .stat-icon.blue   { background: var(--blue-light); }
+  .stat-icon.red    { background: var(--red-light); }
+  .stat-icon.green  { background: var(--green-light); }
+  .stat-icon.yellow { background: var(--yellow-light); }
+
+  .stat-label {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    font-weight: 500;
+    margin-bottom: 0.3rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .stat-value { font-size: 2rem; font-weight: 700; color: var(--text); line-height: 1; }
+  .stat-value.blue   { color: var(--blue); }
+  .stat-value.red    { color: var(--red); }
+  .stat-value.green  { color: var(--green); }
+  .stat-value.keyword-text {
+    font-size: 1rem;
+    font-family: var(--mono);
+    background: var(--blue-light);
+    color: var(--blue);
+    padding: 0.3rem 0.7rem;
+    border-radius: 6px;
+    display: inline-block;
+    margin-top: 0.4rem;
+  }
+
+  .table-section {
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    animation: slideUp 0.4s ease 0.25s forwards;
+    opacity: 0;
+  }
+
+  .table-header {
+    padding: 1.2rem 1.5rem;
+    border-bottom: 1.5px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .table-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .record-count {
+    background: var(--blue-light);
+    color: var(--blue);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+
+  thead tr { background: var(--bg); }
+
+  th {
+    padding: 0.8rem 1.2rem;
+    text-align: left;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    border-bottom: 1.5px solid var(--border);
+  }
+
+  tbody tr {
+    border-bottom: 1px solid var(--surface2);
+    transition: background 0.15s;
+    animation: rowFade 0.3s ease forwards;
+    opacity: 0;
+  }
+
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--blue-light); }
+
+  {% for i in range(50) %}
+  tbody tr:nth-child({{ i+1 }}) { animation-delay: {{ 0.03 * i + 0.3 }}s; }
+  {% endfor %}
+
+  @keyframes rowFade {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  td { padding: 0.85rem 1.2rem; font-size: 0.82rem; }
+
+  .td-id   { color: var(--text-dim); font-family: var(--mono); font-size: 0.72rem; width: 60px; }
+  .td-site { color: var(--blue-dark); font-family: var(--mono); font-size: 0.75rem; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .td-time { color: var(--text-dim); font-family: var(--mono); font-size: 0.72rem; }
+
+  .keyword-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--red-light);
+    color: var(--red);
+    border: 1px solid rgba(255,45,85,0.2);
+    padding: 0.2rem 0.7rem;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: var(--mono);
+  }
+
+  .empty-state { padding: 4rem 2rem; text-align: center; }
+  .empty-icon  { font-size: 3rem; margin-bottom: 1rem; }
+  .empty-title { font-size: 1.1rem; font-weight: 600; color: var(--text-mid); margin-bottom: 0.4rem; }
+  .empty-sub   { color: var(--text-dim); font-size: 0.82rem; }
+  .empty-sub code { background: var(--bg); padding: 0.1rem 0.4rem; border-radius: 4px; font-family: var(--mono); }
+
+  footer {
+    margin-top: 1.5rem;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    padding: 0 0.2rem;
+  }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-logo">
+    <div class="icon">🕵️</div>
+    Dark Web Monitor
+  </div>
+  <div class="nav-right">
+    <div class="live-badge"><div class="live-dot"></div> LIVE</div>
+    <div class="nav-time" id="clock"></div>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <div class="page-title">
+    <h1>Alert Dashboard</h1>
+    <p>Real-time keyword monitoring across .onion and clearnet sites</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-icon blue">🚨</div>
+      <div class="stat-label">Total Alerts</div>
+      <div class="stat-value blue">{{ stats.total }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon red">🌐</div>
+      <div class="stat-label">Sites Monitored</div>
+      <div class="stat-value red">{{ stats.sites }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">🔑</div>
+      <div class="stat-label">Unique Keywords</div>
+      <div class="stat-value green">{{ stats.keywords }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon yellow">🏆</div>
+      <div class="stat-label">Top Keyword</div>
+      <div class="stat-value keyword-text">{{ stats.top_keyword }}</div>
+    </div>
+  </div>
+
+  <div class="table-section">
+    <div class="table-header">
+      <div class="table-title">🔍 Alert Log</div>
+      <div class="record-count">{{ alerts|length }} Records</div>
+    </div>
+
+    {% if alerts %}
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Site</th>
+          <th>Keyword</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in alerts %}
+        <tr>
+          <td class="td-id">{{ row[0] }}</td>
+          <td class="td-site" title="{{ row[1] }}">{{ row[1] }}</td>
+          <td><span class="keyword-pill">⚠ {{ row[2] }}</span></td>
+          <td class="td-time">{{ row[3] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">📭</div>
+      <div class="empty-title">No alerts recorded yet</div>
+      <div class="empty-sub">Run <code>python main.py</code> to start monitoring</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <footer>
+    <span>⚡ Dark Web Monitor v1.0</span>
+    <span>🗄 alerts.db &nbsp;|&nbsp; 🔌 Port 5000</span>
+  </footer>
+</div>
+
+<script>
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString();
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+</script>
+</body>
+</html>
