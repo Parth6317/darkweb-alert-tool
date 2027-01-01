@@ -1,6 +1,10 @@
 *
 !requirements.txt
 !app.py
+!exposure.py
+!weekly.py
+!tor_status.py
+!page_search.py
 !db.py
 !maintenance.py
 !main.py
@@ -9,5 +13,6 @@
 !templates/
 !templates/*.html
 !static/
+!static/*.svg
 !static/*.css
 !static/*.js

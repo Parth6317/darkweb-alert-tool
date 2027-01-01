@@ -2,27 +2,77 @@ const $ = id => document.getElementById(id);
 const rows = [...document.querySelectorAll('tbody tr')];
 const dialog = document.querySelector('dialog');
 const form = $('review');
+let range = null;
+const demoHistory = new Map();
 let page = 1, day = '', selected;
 const cell = (row, n) => row.cells[n].textContent;
 const dateKey = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'),
   String(d.getDate()).padStart(2,'0')].join('-');
 
+function record(row) {
+  return {id:row.dataset.id,keyword:cell(row,0),site:cell(row,1),time:cell(row,2),
+          severity:cell(row,3),status:cell(row,4)};
+}
+
+function reviewSummary(matches) {
+  const items = matches.map(record);
+  const stats = IncidentAnalysis.brief(items);
+  $('brief').hidden = !stats.total;
+  $('brief-text').textContent = stats.active ?
+    stats.active+' of '+stats.total+' unresolved. High or critical: '+
+    stats.urgent+'. Unrated: '+stats.unrated+'.' :
+    'No unresolved alerts in this selection.';
+  const priority = ['Critical','High','Unrated','Medium','Low'];
+  const next = priority.map(level => items.findIndex(item =>
+    item.status==='Open' && item.severity===level)).find(index=>index>=0);
+  $('triage').hidden = next === undefined;
+  $('triage').onclick = () => openReview(matches[next]);
+}
+
+function explain(row) {
+  const result = IncidentAnalysis.analyze(record(row),rows.map(record));
+  const badge = $('suggestion');
+  badge.textContent = result.suggestion ? 'Suggested: '+result.suggestion : 'No suggestion';
+  badge.dataset.value = result.suggestion || 'Unrated';
+  $('incident-summary').textContent = result.summary;
+  $('reason').textContent = result.reason;
+  $('evidence').replaceChildren();
+  for (const item of result.examples) {
+    const entry = document.createElement('li');
+    entry.textContent = item.time.slice(0,10)+' / '+(item.site===cell(row,1)?'Same page':'Other page')+
+      ' / '+item.severity;
+    $('evidence').append(entry);
+  }
+  const button = $('apply-rating');
+  button.hidden = !result.suggestion || result.suggestion===cell(row,3);
+  button.textContent = 'Use '+result.suggestion+' rating';
+  button.onclick = () => {
+    form.elements.severity.value = result.suggestion;
+    form.elements.severity.focus();
+    button.hidden = true;
+    $('reason').textContent = 'Draft updated. Save review to confirm.';
+  };
+}
+
 function render() {
   const query = $('query').value.trim().toLowerCase();
   const matches = rows.filter(row =>
+    (!range || range.includes(cell(row,2).slice(0,10))) &&
     (!day || cell(row,2).startsWith(day)) &&
     (!$('state').value || cell(row,4) === $('state').value) &&
     (!$('level').value || cell(row,3) === $('level').value) &&
     [0,1].some(n => cell(row,n).toLowerCase().includes(query)));
-  const pages = Math.max(1, Math.ceil(matches.length/10));
+  reviewSummary(matches);
+  const size = Number(prefs.size);
+  const pages = Math.max(1, Math.ceil(matches.length/size));
   page = Math.min(page, pages);
-  const visible = new Set(matches.slice((page-1)*10,page*10));
+  const visible = new Set(matches.slice((page-1)*size,page*size));
   const filtered = new Set(matches);
   rows.forEach(row => {
     row.hidden = !visible.has(row);
     row.classList.toggle('filtered', filtered.has(row));
   });
-  $('count').textContent = matches.length + (day ? ' · '+day : '');
+  $('count').textContent = matches.length + (range ? ' / last '+range.length+' days' : '') + (day ? ' · '+day : '');
   $('empty').hidden = matches.length > 0;
   $('page').textContent = 'Page '+page+' of '+pages;
   $('prev').disabled = page === 1;
@@ -54,9 +104,10 @@ function charts() {
     const column = document.createElement('i');
     column.style.height = Math.max(3,value/peak*106)+'px';
     bar.append(value,column,key.slice(8));
-    bar.onclick = () => { day = day === key ? '' : key; page=1; charts(); render(); };
+    bar.onclick = () => { range=null; day = day === key ? '' : key; page=1; charts(); render(); };
     $('bars').append(bar);
   }
+  analytics(days,counts,totals,states);
   let start = 0;
   const segments = totals.map((n,i) => {
     const entry = $('legend').children[i];
@@ -72,17 +123,22 @@ function charts() {
 }
 
 for (const id of ['query','state','level']) $(id).oninput = () => {page=1; render();};
-$('period').onchange = () => {day=''; page=1; charts(); render();};
+$('period').onchange = () => {range=null; day=''; page=1; charts(); render();};
 $('prev').onclick = () => {page--; render();};
 $('next').onclick = () => {page++; render();};
 $('reset').onclick = () => {
   for (const id of ['query','state','level']) $(id).value = '';
-  day=''; page=1; charts(); render();
+  range=null; day=''; page=1; charts(); render();
 };
 document.querySelector('tbody').onclick = event => {
   if (!event.target.matches('button')) return;
-  const row = event.target.closest('tr');
+  openReview(event.target.closest('tr'));
+};
+
+function openReview(row) {
   selected = row;
+  form.querySelectorAll('details').forEach(detail => detail.open=false);
+  explain(row);
   $('title').textContent = cell(row,0);
   $('site').textContent = cell(row,1);
   form.elements.severity.value = cell(row,3);
@@ -91,15 +147,19 @@ document.querySelector('tbody').onclick = event => {
   $('history').textContent = 'Loading changes...';
   dialog.showModal();
   loadHistory(row);
-};
+  dialog.scrollTop = 0;
+}
 $('cancel').onclick = () => dialog.close();
-$('print').onclick = () => window.print();
+if (!demoMode) $('print').onclick = () => window.print();
 
 async function loadHistory(row) {
   try {
-    const response = await fetch('/api/alerts/'+row.dataset.id+'/history');
-    if (!response.ok) throw Error();
-    const events = await response.json();
+    let events = demoHistory.get(row.dataset.id) || [];
+    if (!demoMode) {
+      const response = await fetch('/api/alerts/'+row.dataset.id+'/history');
+      if (!response.ok) throw Error();
+      events = await response.json();
+    }
     if (selected !== row) return;
     $('history').textContent = events.length ? '' : 'No changes recorded.';
     for (const item of events) {
@@ -117,8 +177,16 @@ form.onsubmit = async event => {
   event.preventDefault();
   const row = selected, body = new FormData(form);
   try {
-    const response = await fetch('/api/alerts/'+row.dataset.id, {method:'POST', body});
-    if (response.status !== 204) throw Error();
+    if (demoMode) {
+      const events = demoHistory.get(row.dataset.id) || [];
+      events.unshift({changed:new Date().toLocaleTimeString(),old_status:cell(row,4),
+        old_severity:cell(row,3),status:body.get('status'),severity:body.get('severity')});
+      demoHistory.set(row.dataset.id,events);
+    } else {
+      const response = await fetch('/api/alerts/'+row.dataset.id, {method:'POST', body});
+      if (response.status !== 204) throw Error();
+    }
+    notifyUser(demoMode ? 'Demo updated until reload' : 'Review saved');
     ['severity','status'].forEach((name,i) => {
       const span = row.cells[i+3].firstChild;
       span.dataset.value = span.textContent = body.get(name);
@@ -126,14 +194,13 @@ form.onsubmit = async event => {
     if (selected === row) dialog.close();
     charts(); render();
   } catch {
-    $('error').textContent = 'Save failed. Refresh and sign in again if needed.';
+    $('error').textContent = 'Save failed. Refresh and try again.';
   }
 };
 charts(); render();
-setInterval(async () => {
+async function refreshDashboard() {
   try {
     const response = await fetch('/');
-    if (response.redirected) return location.replace('/login');
     if (!response.ok) throw Error();
     const doc = new DOMParser().parseFromString(await response.text(),'text/html');
     if (dialog.open) return;
@@ -145,5 +212,14 @@ setInterval(async () => {
       $('empty').textContent = doc.getElementById('empty').textContent;
       charts(); render();
     }
+    window.dispatchEvent(new Event('alerts-refresh'));
   } catch { $('last').textContent = 'Refresh failed · Showing saved view'; }
-}, 30000);
+}
+let refreshTimer;
+function scheduleRefresh() {
+  clearInterval(refreshTimer);
+  if (!demoMode && Number(prefs.interval)) {
+    refreshTimer = setInterval(refreshDashboard, Number(prefs.interval)*1000);
+  }
+}
+scheduleRefresh();

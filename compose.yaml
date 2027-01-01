@@ -2,7 +2,9 @@ services:
   dashboard:
     build: .
     environment:
-      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?Set DASHBOARD_PASSWORD first}
+      HIBP_API_KEY: "${HIBP_API_KEY:-}"
+      ONION_SEARCH_URL: "${ONION_SEARCH_URL:-}"
+      TOR_PROXY: "${TOR_PROXY:-}"
     ports:
       - "127.0.0.1:5000:5000"
     volumes:

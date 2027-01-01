@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block body %}
 <a href="/">Back to dashboard</a>
-<form class="panel login" method="post">
+<form class="panel preferences" method="post">
 <small>TELEGRAM</small>
 <h1>Notifications</h1>
 {% if request.args.get('saved') %}<p role="status">Preferences saved for the next run.</p>{% endif %}

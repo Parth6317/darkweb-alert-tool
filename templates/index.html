@@ -1,27 +1,103 @@
 {% extends 'base.html' %}
 {% block body %}
-<div class="line"><div><small>SECURITY OPERATIONS</small><h1>Alert overview</h1></div>
-<p id="last">{% if last %}Last check · {{ last.timestamp }} · {{ last.status }}{% else %}No checks recorded{% endif %}</p></div>
-<div class="actions">
-<a href="/notifications">Notifications</a>
+<div class="line heading"><div><small>{{ 'FICTIONAL DATA' if demo else 'LOCAL WORKSPACE' }}</small><h1 id="headline">Alert overview</h1></div>
+<p id="last">{% if demo %}Sample workspace{% elif last %}Last check · {{ last.timestamp }} · {{ last.status }}{% else %}No checks recorded{% endif %}</p>{% if demo %}<a class="leave" href="/">Exit demo</a>{% else %}<a class="signal" href="/#tor" id="signal">Checking proxy...</a>{% endif %}</div>
+{% if demo %}<div class="banner">Demo mode &middot; Changes reset on reload. Live sources and notifications are disconnected.</div>{% endif %}
+{% if config.DESKTOP and not demo %}
+<section class="panel desktop" data-view="overview settings">
+<div class="line"><div><small>DESKTOP MONITOR</small><p id="worker-status" role="status">Checking status...</p></div>
+<div class="filters">
+<button id="once">Scan once</button>
+<select aria-label="Scan interval" id="minutes">{% for n in [15,30,60,120] %}<option value="{{n}}" {% if n==30 %}selected{% endif %}>Every {{n}} minutes</option>{% endfor %}</select>
+<button class="primary" id="start-watch">Start monitoring</button>
+<button id="stop-watch" hidden>Stop monitoring</button></div></div>
+<details><summary>Source settings</summary><p>Review shadowwatch.json beside the executable before starting. Restart after editing. Only use authorized pages. Stop any separate scheduled scanner first.</p>
+{% for site in config.DESKTOP_SITES %}<code>{{site}}</code>{% endfor %}</details>
+</section>
+{% endif %}
+<div class="metrics" data-view="overview analytics">
+{% for title in ['Total alerts','Open','Investigating','Resolved'] %}
+<button type="button" class="metric"><span>{{title}}</span><strong>0</strong><em></em></button>
+{% endfor %}
+</div>
+<section class="panel options" data-view="settings" hidden>
+<h2>Display preferences</h2>
+<p>Saved in this browser on this device.</p>
+<label>Appearance<select id="appearance"><option value="dark">Dark</option><option value="light">Light</option><option value="system">Use system theme</option></select></label>
+<label>Alerts per page<select id="size"><option>10</option><option>20</option><option>50</option></select></label>
+<label>Dashboard refresh<select id="interval"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="0">Manual only</option></select></label>
+{% if not demo %}
+<div class="desktop-option"><h2>Desktop notifications</h2>
+<p id="desktop-state" role="status"></p>
+<button type="button" id="desktop-toggle">Enable desktop notifications</button>
+<p>Count only. Keep the dashboard open with automatic refresh enabled. Watchlist sightings are separate.</p></div>
+{% endif %}
+<div class="line"><button id="defaults">Restore defaults</button>{% if not demo %}<a href="/notifications">Telegram preferences</a>{% endif %}</div>
+</section>
+{% if not demo %}
+<section class="panel weekly" data-view="reports" hidden>
+<div class="line"><div><small>AGGREGATE REPORT</small><h2>Weekly exposure summary</h2></div>
+<select id="week" aria-label="Reporting period">{% for n in range(12) %}<option value="{{n}}">{{ 'Last 7 days' if n==0 else 'Previous 7 days' if n==1 else n|string ~ ' weeks back' }}</option>{% endfor %}</select></div>
+<p id="week-dates" role="status"></p>
+<div class="metrics" id="week-stats"></div>
+<div class="line"><p id="coverage"></p><a class="primary" id="week-download" hidden download>Download weekly PDF</a></div>
+<p>All alerts for these dates, independent of table filters. Status and severity reflect current reviews. Names, keywords and URLs are omitted.</p>
+</section>
+<section class="panel actions" data-view="reports" hidden>
+<h2>Export alerts</h2>
 <a href="/reports/alerts.csv" download>Download all alerts (CSV)</a>
 <button id="print">Print filtered alerts / PDF</button>
-</div>
-<div class="grid">
+</section>
+<section class="panel" data-view="tor" hidden>
+<small>SOCKS PROXY</small>
+<h2 id="tor-state">Checking connection...</h2>
+<progress id="bootstrap" max="100" hidden></progress>
+<p id="diagnostic"></p>
+<p id="manager"></p>
+<button id="recheck">Check again</button>
+</section>
+<section class="panel search-panel" data-view="search" hidden>
+<h2>Search configured pages</h2>
+<p>Your phrase stays local. Pages are fetched through Tor without following links.</p>
+<form id="page-search" class="filters" autocomplete="off">
+<input type="hidden" name="csrf" value="{{session.csrf}}">
+<select name="source" aria-label="Onion page" required {% if not sources %}disabled{% endif %}>
+{% if sources|length > 1 %}<option value="*">All configured pages ({{sources|length}})</option>{% endif %}
+{% for url in sources %}<option value="{{url}}">{{url}}</option>{% else %}<option>No onion page configured</option>{% endfor %}
+</select>
+<input name="query" aria-label="Page search query" type="search" placeholder="Enter a word or phrase" maxlength="160" spellcheck="false" required {% if not sources %}disabled{% endif %}>
+<select name="mode" aria-label="Match type"><option value="partial">Contains</option><option value="exact">Whole phrase</option></select>
+<button class="primary" {% if not sources %}disabled{% endif %}>Search page</button>
+</form>
+<div class="line"><label><input id="remember" type="checkbox"> Remember queries until reload</label>
+<button id="forget">Clear search</button></div>
+<div id="recent"></div>
+<progress id="search-progress" hidden></progress>
+<div id="page-result" role="status"></div>
+</section>
+{% endif %}
+<div class="grid" data-view="overview analytics">
 <section class="panel"><div class="line"><h2>Alert activity</h2>
 <select id="period" aria-label="Activity period"><option value="7">Last 7 days</option><option value="14">Last 14 days</option></select></div>
-<div id="bars"></div></section>
-<section class="panel"><h2>Incident status</h2><div class="summary"><div id="ring"><strong></strong></div><div id="legend">
+<div id="bars"></div><p id="comparison"></p></section>
+<section class="panel"><h2>Status &middot; all time</h2><div class="summary"><div id="ring"><strong></strong></div><div id="legend">
 {% for state in states %}<p><i></i>{{state}} <b></b></p>{% endfor %}
 </div></div></section>
 </div>
-<section class="panel log">
+<section class="panel breakdown" data-view="analytics" hidden>
+<h2>Severity by alert date</h2><p id="scope"></p><div id="distribution"></div>
+</section>
+<section class="panel log" data-view="overview analytics alerts reports">
 <div class="line"><h2>Alert history <span id="count"></span></h2>
 <div class="filters">
 <input type="search" placeholder="Search site or keyword" aria-label="Search site or keyword" id="query">
 <select id="state" aria-label="Status"><option value="">All statuses</option>{% for s in states %}<option>{{s}}</option>{% endfor %}</select>
 <select id="level" aria-label="Severity"><option value="">All severities</option>{% for l in levels %}<option>{{l}}</option>{% endfor %}</select>
 <button id="reset">Clear</button></div></div>
+<aside id="brief" hidden>
+<div><small>REVIEW SUMMARY</small><p id="brief-text"></p></div>
+<button id="triage" type="button">Review next</button>
+</aside>
 <div class="scroll"><table><thead><tr><th>Keyword</th><th>Source</th><th>Detected</th><th>Severity</th><th>Status</th><th></th></tr></thead>
 <tbody>{% for a in alerts %}
 <tr data-id="{{a.id}}"><td>{{a.keyword}}</td><td>{{a.site}}</td><td>{{a.timestamp}}</td><td><span data-value="{{a.severity}}">{{a.severity}}</span></td><td><span data-value="{{a.status}}">{{a.status}}</span></td><td><button>Review</button></td></tr>
@@ -29,13 +105,30 @@
 <p id="empty">{% if alerts %}No matching alerts{% else %}No alerts yet. Run python main.py to check your configured sources.{% endif %}</p>
 <div class="line"><button id="prev">Previous</button><p id="page"></p><button id="next">Next</button></div>
 </section>
-<dialog><form id="review">
+<dialog aria-labelledby="title"><form id="review">
 <small>INCIDENT REVIEW</small><h2 id="title"></h2><p id="site"></p>
 <input type="hidden" name="csrf" value="{{session.csrf}}">
+<section class="insight" aria-label="Local incident analysis">
+<div class="line"><small>LOCAL ANALYSIS</small><span id="suggestion"></span></div>
+<p id="incident-summary"></p>
+<p id="reason"></p>
+<button type="button" id="apply-rating" hidden>Use suggestion</button>
+<details><summary>How this works</summary>
+<p>The browser compares up to five rated alerts for the same keyword, preferring this page and then newer records. False positives are excluded. Review the context before saving. A keyword match alone cannot establish a breach.</p>
+<ul id="evidence"></ul></details>
+</section>
+<div class="decision">
 <label>Severity<select name="severity">{% for l in levels %}<option>{{l}}</option>{% endfor %}</select></label>
 <label>Status<select name="status">{% for s in states %}<option>{{s}}</option>{% endfor %}</select></label>
+</div>
 <details><summary>Review history</summary><div id="history"></div></details>
 <p role="alert" id="error"></p><div class="line"><button type="button" id="cancel">Cancel</button><button class="primary">Save review</button></div>
 </form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/static/preferences.js"></script>
+<script src="/static/analysis.js"></script>
 <script src="/static/dashboard.js"></script>
+<script src="/static/workspace.js"></script>
+{% if config.DESKTOP and not demo %}<script src="/static/desktop.js"></script>{% endif %}
+{% if not demo %}<script src="/static/reports.js"></script>{% endif %}
 {% endblock %}

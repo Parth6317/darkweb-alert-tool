@@ -3,15 +3,14 @@
 ## Local server
 
 Use the setup instructions in the [README](../README.md). For a long-running
-local server, set a password in PowerShell 7 and run Waitress:
+local server, run Waitress:
 
 ~~~powershell
-$env:DASHBOARD_PASSWORD = Read-Host -MaskInput 'Local dashboard password'
 .\.venv\Scripts\waitress-serve.exe --listen=127.0.0.1:5000 app:app
 ~~~
 
 Check http://127.0.0.1:5000/healthz for a JSON status. HTTP 503 indicates
-missing password configuration or failed database initialization. This
+failed database initialization. This
 endpoint does not verify scanner activity, Tor connectivity or Telegram.
 
 ## Docker Compose
@@ -19,7 +18,6 @@ endpoint does not verify scanner activity, Tor connectivity or Telegram.
 Use Docker with Linux containers. Run from the repository root in PowerShell 7.
 
 ~~~powershell
-$env:DASHBOARD_PASSWORD = Read-Host -MaskInput 'Local dashboard password'
 docker compose up --build --wait dashboard
 ~~~
 
@@ -54,7 +52,7 @@ $env:ALERTS_DB = (Resolve-Path data/recovered.db).Path
 
 Verify the expected alerts, review history and preferences. To return to the
 original database, stop both processes, clear ALERTS_DB in both terminals
-and restart. Configuration, passwords and Telegram credentials are separate.
+and restart. Configuration and Telegram credentials are separate.
 
 For Compose, copy a snapshot out of the volume while the dashboard is running:
 

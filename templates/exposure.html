@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block body %}
+<div class="line heading"><div><small>PERSONAL MONITORING</small><h1>Exposure</h1></div>
+<button id="refresh-exposure">Refresh results</button></div>
+<div class="exposure-grid">
+<div>
+<section class="panel exposure">
+<small>LOCAL CHECKS</small>
+<h2>Watchlist · {{watches|length}}</h2>
+<p>Track your identifiers when the scanner checks configured pages. A mention alone does not confirm a breach.</p>
+<form id="watch" autocomplete="off">
+<input type="hidden" name="csrf" value="{{session.csrf}}">
+<div class="filters">
+<select name="kind" aria-label="Identifier type"><option value="email">Email</option><option value="username">Username</option><option value="domain">Domain</option></select>
+<input type="email" name="value" aria-label="Watchlist value" placeholder="you@example.org" required maxlength="254" spellcheck="false">
+<button class="primary">Add</button></div>
+<p>Stored in plain text in SQLite and backups. The list masks values on screen. Never enter passwords.</p>
+</form>
+<p role="status" id="watch-note"></p>
+{% for item in watches %}
+<article>
+<div class="line"><div><small>{{item.kind|upper}} · #{{item.id}}</small><h2>{{item.label}}</h2></div>
+<button data-remove="{{item.id}}" aria-label="Remove watch {{item.id}}">Remove</button></div>
+{% if item.checked %}
+<p><b>{{item.present}} matching source{{'' if item.present==1 else 's'}}</b> at last successful checks<br>Latest check · {{item.checked}}</p>
+{% if item.origins %}<details><summary>Recent sightings</summary>
+{% for host,date in item.origins %}<p>{{host}} · {{date}}</p>{% endfor %}
+</details>{% endif %}
+{% else %}<p>Waiting for the next successful scan.</p>{% endif %}
+</article>
+{% else %}<article><h2>No identifiers yet</h2><p>Add your email, username or domain above. Run <code>python main.py</code> or wait for a scheduled scan, then refresh results.</p></article>{% endfor %}
+</section>
+</div>
+<div>
+<section class="panel exposure">
+<small>OPTIONAL EXTERNAL CHECK</small>
+<h2>Email breach lookup</h2>
+<p>Provided by <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener noreferrer">Have I Been Pwned</a>. Only verified, publicly available breaches are checked.</p>
+{% if configured %}
+<form id="breach" autocomplete="off">
+<input type="hidden" name="csrf" value="{{session.csrf}}">
+<input type="email" aria-label="Email for breach lookup" name="email" required maxlength="254" placeholder="you@example.org" spellcheck="false">
+<label><input type="checkbox" name="consent" value="yes" required> I am authorized to check this email and send it directly to Have I Been Pwned over HTTPS outside Tor.</label>
+<button class="primary">Check email once</button> <button type="reset">Clear</button>
+</form>
+<div id="findings" role="status"></div>
+{% else %}
+<p>To enable this check, set <code>HIBP_API_KEY</code> in the dashboard environment and restart. Local monitoring works without a key.</p>
+{% endif %}
+<p>Watchlist entries are never submitted automatically. Lookup results are not saved. No result can rule out every exposure.</p>
+</section>
+<section class="panel exposure">
+<small>RESPONSE PLAN</small><h2>What to do next</h2>
+<p id="guidance">Review the source and date before treating a match as an incident.</p>
+<div id="steps"></div>
+<a href="https://consumer.ftc.gov/consumer-alerts/2022/10/have-you-been-affected-data-breach-read" target="_blank" rel="noopener noreferrer">FTC breach response guide</a>
+</section>
+</div></div>
+<script src="/static/exposure.js"></script>
+{% endblock %}
