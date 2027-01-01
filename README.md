@@ -1,194 +1,101 @@
-# 🕵️ Dark Web Monitor
+# Dark Web Monitor
 
-A Python-based automated Tor network surveillance and alert system for cybersecurity research and personal data breach monitoring.
+**2.0 release candidate** | Python 3.10+ | Flask | SQLite
 
-> ⚠️ **For academic and authorized use only. Do not deploy against any system without explicit written permission.**
+Track repeated matches, review severity and export incident reports from a
+single-user dashboard. The scanner runs separately, so reviewing an alert
+never starts a network check.
 
----
+![Dashboard with daily activity, status breakdown and sample alerts](docs/dashboard.png)
 
-## 📌 Features
+*Screenshots use fictional data.* [Deployment and recovery](docs/operations.md) ? [Release notes](CHANGELOG.md)
 
-- 🧅 **Tor Network Integration** — Routes all requests through Tor SOCKS5 proxy to access `.onion` hidden services
-- 🔍 **Keyword Detection** — Case-insensitive keyword matching engine to scan scraped content
-- 📲 **Telegram Alerts** — Real-time notifications via Telegram Bot API on every scan
-- 🗄️ **SQLite Logging** — Persistent database logging of all alert events with timestamps
-- 🌐 **Flask Dashboard** — Live browser-based UI to monitor alerts and statistics
-- 🔁 **Retry Logic** — Automatic 3-attempt retry for unstable `.onion` connections
-- 🧱 **Modular Architecture** — Clean separation of scraper, alerts, database, config, and dashboard
 
----
+Use only with sources you have permission to monitor.
+Only .onion requests use the configured Tor proxy. Other URLs are fetched directly.
 
-## 📁 Project Structure
+## Windows quick start
 
-```
-darkweb-alert-tool/
-├── main.py          # Main orchestrator — runs the full monitoring pipeline
-├── scraper.py       # Tor scraper, HTML parser, keyword matcher
-├── alerts.py        # Telegram alert sender
-├── db.py            # SQLite database handler
-├── config.py        # All settings — Tor proxy, sites, keywords, Telegram
-├── app.py           # Flask web dashboard server
-├── templates/
-│   └── index.html   # Dashboard UI
-├── alerts.db        # Auto-created SQLite database (gitignored)
-└── README.md
-```
+Use Python 3.10 or newer. Run these commands from the repository root in PowerShell.
+Skip environment creation if .venv already exists. Install updated dependencies after upgrading.
 
----
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+~~~
 
-## ⚙️ Installation
+Open http://127.0.0.1:5000. The dashboard works before the first scan.
+Sign in using the temporary password printed in the terminal at startup.
+Alternatively set DASHBOARD_PASSWORD before starting the app. The temporary
+password changes on restart. Restarting also invalidates existing sessions.
+Keep this single-user server local. Both the dashboard and /api/alerts require
+a signed-in session.
 
-### 1. Clone the repository
-```bash
-git clone https://github.com/YOUR_USERNAME/darkweb-alert-tool.git
-cd darkweb-alert-tool
-```
+## Review incidents
 
-### 2. Install dependencies
-```bash
-pip install requests beautifulsoup4 flask --break-system-packages
-```
+Select a day on the 7- or 14-day chart to filter the history. Search by site
+or keyword and combine status and severity filters. Clear resets the filters.
+The charts summarize all alerts independently of the table filters.
 
-### 3. Start Tor
-```bash
-sudo service tor start
-sudo service tor status
-```
+![Review history and incident controls](docs/review.png)
 
----
+Choose Review to set severity and status. Existing and new alerts default to
+Open and Unrated. These labels are manual assessments. Marking an alert
+Resolved or False positive does not change how the scanner detects repeats.
 
-## 🔧 Configuration
+## Run one check
 
-Edit `config.py` before running:
+Review ONION_SITES and KEYWORDS in config.py first. The default example.com is a test.
+For onion sources, start your local Tor service and verify TOR_PROXY.
+Keep personal values out of commits. Optionally set TELEGRAM_BOT_TOKEN and
+TELEGRAM_CHAT_ID in the scanner process environment. No .env loader is included.
 
-```python
-# Tor proxy (default — no change needed)
-TOR_PROXY = "socks5h://127.0.0.1:9050"
+In another terminal run:
 
-# Sites to monitor
-ONION_SITES = [
-    "http://example.com",  # clearnet test
-    # "http://duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion",
-]
+~~~powershell
+.\.venv\Scripts\python.exe main.py
+~~~
 
-# Keywords to search for
-KEYWORDS = [
-    "yourname",
-    "youremail@gmail.com",
-    "yourcompany",
-    "leak",
-    "breach",
-]
+Each invocation checks each configured source once. The dashboard refreshes every
+30 seconds and shows 10 alerts per page. Refreshing does not run a scan.
+The status line describes the most recently checked source only.
 
-# Telegram Bot credentials
-BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
-CHAT_ID = 123456789
-```
+- A new site and keyword pair creates an alert. A successful check without that
+  keyword clears the active match so a later recurrence can alert again.
+- Failed requests preserve active matches. No match does not establish safety.
+- Telegram receives one count per source with new alerts. Failed deliveries
+  are not retried. Check the dashboard for the saved records.
+- Sites and matching keywords are stored in plaintext in alerts.db beside db.py.
+  Existing alert history is preserved. The first scan after upgrading establishes
+  active matches and can repeat earlier alerts.
 
-### Getting Telegram credentials
-1. Open Telegram → search **@BotFather** → `/newbot`
-2. Copy the **Bot Token**
-3. Send any message to your bot, then open:
-   ```
-   https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates
-   ```
-4. Find `"id"` inside `"chat"` — that's your **Chat ID**
+## Optional scheduled checks
 
----
+After reviewing the source list, run this in a separate PowerShell terminal:
 
-## 🚀 Usage
+~~~powershell
+.\.venv\Scripts\python.exe main.py --every 30
+~~~
 
-### Run the monitor
-```bash
-python main.py
-```
+The scanner runs immediately and waits 30 minutes after each completed run.
+Choose 5 to 1440 minutes. Keep one scanner terminal open and press Ctrl+C
+to stop. Starting the dashboard alone never starts scheduled checks.
 
-### Run the dashboard
-```bash
-python app.py
-```
-Then open **http://127.0.0.1:5000** in your browser.
+## Notifications, reviews and reports
 
-### Test Telegram alerts
-```bash
-python test_telegram.py
-```
+- Notifications saves Telegram preferences locally. Changes take effect on
+  the next scan. New-match counts default to on. Failure summaries default
+  to off and send at most once per run with failed checks.
+- Review > Review history shows saved status and severity changes with local
+  timestamps, newest first. History begins after this upgrade.
+- Download all alerts exports the entire history to CSV. Formula-like fields
+  receive a leading apostrophe. Print filtered alerts includes all matching
+  pages. Choose Save as PDF in the browser dialog to create a PDF.
+- Reports contain full source addresses and keywords. Keep them private.
 
-### Schedule automatic scans (every 6 hours)
-```bash
-crontab -e
-# Add this line:
-0 */6 * * * cd ~/darkweb-alert-tool && python main.py
-```
+## Offline tests
 
----
-
-## 📊 Dashboard Preview
-
-The Flask dashboard provides:
-- 📈 **4 stat cards** — Total alerts, sites monitored, unique keywords, top keyword
-- 📋 **Alert log table** — Site URL, matched keyword, timestamp
-- 🟢 **Live status indicator** with real-time clock
-
----
-
-## 🔄 How It Works
-
-```
-Start → init_db() → Loop through ONION_SITES
-           ↓
-    fetch_onion(url)  ←— Tor SOCKS5 proxy
-           ↓
-    extract_text(html) ←— BeautifulSoup parser
-           ↓
-    find_keywords(text, KEYWORDS) ←— case-insensitive match
-           ↓
-    Keywords found?
-    YES → send_alert() + save_alert()    (Telegram 🚨 + SQLite)
-    NO  → send_alert() clean scan notice (Telegram ✅ + continue)
-```
-
----
-
-## 🧪 Testing
-
-| Phase | Target | Result |
-|-------|--------|--------|
-| Phase 1 | `http://example.com` | ✅ Keyword `example` detected |
-| Phase 2 | DuckDuckGo `.onion` | ✅ Fetched via Tor, clean scan |
-| Phase 3 | Telegram Bot | ✅ Alerts delivered in real time |
-| Phase 4 | Flask Dashboard | ✅ Alert log and stats displayed |
-
----
-
-## ⚠️ Legal Disclaimer
-
-This tool is developed strictly for **academic, research, and authorized cybersecurity purposes**.
-
-Deploying this tool against any website or network **without explicit written authorization** from the owner is illegal under:
-- Information Technology Act, 2000 (India)
-- Computer Fraud and Abuse Act — CFAA (USA)
-- Computer Misuse Act — CMA (UK)
-
-The developer assumes **no liability** for misuse.
-
----
-
-## 👨‍💻 Author
-
-**Patel Parth Mukeshbhai**
-B.Tech — Computer Science Engineering with Cyber Security
-Unitedworld Institute of Technology, Karnavati University
-Enrollment: 202407020489 | KU ID: KU2407U644
-
-**Guide:** Dr. Animesh Aggrawal
-
----
-
-## 📚 References
-
-- [Tor Project Documentation](https://www.torproject.org/docs/)
-- [BeautifulSoup4 Docs](https://www.crummy.com/software/BeautifulSoup/bs4/doc/)
-- [Telegram Bot API](https://core.telegram.org/bots/api)
-- [Flask Documentation](https://flask.palletsprojects.com/)
-- [MITRE ATT&CK Framework](https://attack.mitre.org/)
+~~~powershell
+.\.venv\Scripts\python.exe -m unittest -v
+~~~

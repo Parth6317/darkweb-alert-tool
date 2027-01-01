@@ -10,15 +10,15 @@ proxies = {
 def fetch_onion(url):
     for i in range(3):
         try:
-            print(f"[TRY {i+1}] Connecting to {url}...")
+            print(f"Attempt {i+1}/3")
             if ".onion" in url:
                 res = requests.get(url, proxies=proxies, timeout=20)
             else:
                 res = requests.get(url, timeout=15)  # direct for clearnet
-            print("[DEBUG] Response received")
+            res.raise_for_status()
             return res.text
-        except Exception as e:
-            print(f"[ERROR] Attempt {i+1}: {e}")
+        except requests.RequestException as e:
+            print(f"[ERROR] Attempt {i+1}: {type(e).__name__}")
     return None
 
 def extract_text(html):
@@ -29,4 +29,4 @@ def extract_text(html):
 
 def find_keywords(text, keywords):
     text_lower = text.lower()
-    return [kw for kw in keywords if kw.lower() in text_lower]
+    return [kw for kw in keywords if kw.strip() and kw.lower() in text_lower]

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dark Web Monitor</title>
+<link rel="stylesheet" href="/static/style.css">
+<body>
+<header><nav>
+<svg width="34" height="38" viewBox="0 0 34 38" fill="none" stroke="#6de3c3" stroke-width="2.4"><path d="M17 2 32 8v10Q31 29 17 36 3 29 2 18V8Z"/><path d="M7 19h5l4-8 4 14 3-6h5"/></svg>
+<strong>Dark Web Monitor</strong>
+{% if session.signed_in %}
+<form action="/logout" method="post"><input name="csrf" type="hidden" value="{{session.csrf}}"><button>Sign out</button></form>
+{% endif %}
+</nav></header>
+<main>{% block body %}{% endblock %}</main>
+</body></html>

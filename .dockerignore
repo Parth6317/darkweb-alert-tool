@@ -1,0 +1,13 @@
+*
+!requirements.txt
+!app.py
+!db.py
+!maintenance.py
+!main.py
+!scraper.py
+!alerts.py
+!templates/
+!templates/*.html
+!static/
+!static/*.css
+!static/*.js

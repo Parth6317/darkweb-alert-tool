@@ -1,3 +1,5 @@
+import os
+
 # 🔐 Tor proxy
 TOR_PROXY = "socks5h://127.0.0.1:9050"
 
@@ -18,5 +20,5 @@ KEYWORDS = [
 ]
 
 # 🤖 Telegram Bot Config
-BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"
-CHAT_ID = 123456789  # replace with your actual chat ID
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
