@@ -2,6 +2,7 @@ services:
   dashboard:
     build: .
     environment:
+      HIBP_API_KEY: "${HIBP_API_KEY:-}"
       ONION_SEARCH_URL: "${ONION_SEARCH_URL:-}"
       TOR_PROXY: "${TOR_PROXY:-}"
     ports:

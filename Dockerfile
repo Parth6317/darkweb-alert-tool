@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 ALERTS_DB=/data/alerts.db
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && mkdir /data && chown 10001:10001 /data
-COPY tor_status.py page_search.py app.py db.py maintenance.py main.py scraper.py alerts.py ./
+COPY weekly.py exposure.py tor_status.py page_search.py app.py db.py maintenance.py main.py scraper.py alerts.py ./
 COPY templates/ templates/
 COPY static/ static/
 USER 10001:10001

@@ -2,10 +2,12 @@ import csv
 import io
 import secrets
 import sqlite3
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from flask import Response, Flask, abort, jsonify, redirect, render_template, request, session
 import db
+import weekly
+import exposure as monitor
 import page_search
 import tor_status
 import requests
@@ -64,6 +66,64 @@ def index():
     rows, last = dashboard()
     return render_template("index.html", alerts=rows, last=last, states=STATES, levels=LEVELS,
                            sources=page_search.sources())
+
+
+@app.get("/demo")
+def demo():
+    """Generate fictional rows without opening the local database or proxy."""
+    now = datetime.now().replace(microsecond=0)
+    rows = []
+    names = ["Atlas Labs", "Orion", "support@example.org", "Northwind", "example.org"]
+    sites = ["bulletin.example.org", "archive.example.org", "research.example.org"]
+    for days, count in enumerate([4, 7, 3, 9, 6, 2, 5, 1, 4, 3, 2, 6, 3, 4,
+                                  1, 3, 1, 5, 3, 2, 4, 1, 0, 2, 3, 1, 4, 2]):
+        for i in range(count):
+            n = len(rows)
+            when = now - timedelta(days=days)
+            when = when.replace(hour=max(0, when.hour-i))
+            rows.append(dict(id=f"demo-{n}", site=sites[n % 3], keyword=names[n % 5],
+                             timestamp=str(when),
+                               severity="High" if n and n % 5 == 0 else LEVELS[(n * 3 + days + 1) % 5],
+                             status=STATES[(n + days) % 4]))
+    return render_template("index.html", demo=True, alerts=rows, last=None,
+                           states=STATES, levels=LEVELS, sources=[])
+
+
+@app.get("/exposure")
+def exposure():
+    return render_template("exposure.html", watches=monitor.summary(),
+                           configured=monitor.configured())
+
+
+@app.post("/api/watchlist")
+def add_watch():
+    try:
+        monitor.add(request.form.get("kind"), request.form.get("value", ""))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except sqlite3.IntegrityError:
+        return jsonify(error="Already on your watchlist."), 409
+    return "", 201
+
+
+@app.post("/api/watchlist/<int:item_id>/remove")
+def remove_watch(item_id):
+    if not monitor.remove(item_id):
+        abort(404)
+    return "", 204
+
+
+@app.post("/api/exposure")
+def breach_lookup():
+    if request.form.get("consent") != "yes":
+        return jsonify(error="Confirm authorization before checking."), 400
+    try:
+        address = monitor.validate("email", request.form.get("email", ""))
+        return jsonify(breaches=monitor.lookup(address))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except monitor.LookupFailure as exc:
+        return jsonify(error=str(exc)), 502
 
 
 @app.get("/api/tor")
@@ -126,6 +186,19 @@ def safe_cell(value):
     if text.lstrip().startswith(("=", "+", "-", "@")) or text.startswith(("\t", "\r", "\n")):
         return "'" + text
     return text
+
+
+@app.get("/reports/weekly.<format_name>")
+def weekly_report(format_name):
+    offset = request.args.get("week", "0")
+    if format_name not in ("json", "pdf") or offset not in {str(i) for i in range(12)}:
+        abort(400)
+    data = weekly.summary(int(offset))
+    if format_name == "json":
+        return jsonify(data)
+    name = f"shadowwatch-{data['end']}.pdf"
+    return Response(weekly.pdf(data), mimetype="application/pdf",
+                    headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
 @app.get("/reports/alerts.csv")

@@ -28,6 +28,20 @@ def init_db():
                 id INTEGER PRIMARY KEY CHECK(id=1), matches INTEGER, failures INTEGER
             );
             INSERT OR IGNORE INTO preferences VALUES(1,1,0);
+            CREATE TABLE IF NOT EXISTS watchlist (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL, value TEXT NOT NULL UNIQUE
+            );
+            CREATE TABLE IF NOT EXISTS sightings (
+                watch_id INTEGER REFERENCES watchlist(id) ON DELETE CASCADE,
+                source TEXT, checked TEXT NOT NULL, seen TEXT, present INTEGER NOT NULL,
+                PRIMARY KEY(watch_id,source)
+            );
+            CREATE TABLE IF NOT EXISTS watch_days (
+                watch_id INTEGER REFERENCES watchlist(id) ON DELETE CASCADE,
+                day TEXT NOT NULL, matched INTEGER NOT NULL,
+                PRIMARY KEY(day,watch_id)
+            );
             CREATE TABLE IF NOT EXISTS checks (
                 site TEXT PRIMARY KEY, status TEXT, timestamp TEXT
             );

@@ -1,10 +1,11 @@
-﻿const titles = new Map(Object.entries({
+const titles = new Map(Object.entries({
+  analytics:'Analytics', settings:'Settings',
   overview:'Alert overview', search:'Live search', alerts:'Alerts',
   reports:'Reports', tor:'Tor status'
 }));
 function navigate() {
   const hash = location.hash.slice(1);
-  const current = titles.has(hash) ? hash : 'overview';
+  const current = titles.has(hash) && document.querySelector('[data-key="'+hash+'"]') ? hash : 'overview';
   $('headline').textContent = titles.get(current);
   $('last').hidden = current !== 'overview';
   document.querySelectorAll('[data-view]').forEach(panel => {
@@ -19,6 +20,7 @@ function navigate() {
 window.addEventListener('hashchange',navigate);
 navigate();
 
+if (!demoMode) {
 async function checkTor() {
   $('recheck').disabled = true;
   try {
@@ -138,3 +140,4 @@ searchForm.onsubmit = async event => {
     active = null;
   }
 };
+}
