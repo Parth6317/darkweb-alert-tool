@@ -1,13 +1,40 @@
 {% extends 'base.html' %}
 {% block body %}
-<div class="line"><div><small>SECURITY OPERATIONS</small><h1>Alert overview</h1></div>
-<p id="last">{% if last %}Last check · {{ last.timestamp }} · {{ last.status }}{% else %}No checks recorded{% endif %}</p></div>
-<div class="actions">
-<a href="/notifications">Notifications</a>
+<div class="line heading"><div><small>SECURITY OPERATIONS</small><h1 id="headline">Alert overview</h1></div>
+<p id="last">{% if last %}Last check · {{ last.timestamp }} · {{ last.status }}{% else %}No checks recorded{% endif %}</p><a class="signal" href="/#tor" id="signal">Checking proxy...</a></div>
+<section class="panel actions" data-view="reports" hidden>
+<h2>Export alerts</h2>
 <a href="/reports/alerts.csv" download>Download all alerts (CSV)</a>
 <button id="print">Print filtered alerts / PDF</button>
-</div>
-<div class="grid">
+</section>
+<section class="panel" data-view="tor" hidden>
+<small>SOCKS PROXY</small>
+<h2 id="tor-state">Checking connection...</h2>
+<progress id="bootstrap" max="100" hidden></progress>
+<p id="diagnostic"></p>
+<p id="manager"></p>
+<button id="recheck">Check again</button>
+</section>
+<section class="panel search-panel" data-view="search" hidden>
+<h2>Search configured pages</h2>
+<p>Your phrase stays local. Pages are fetched through Tor without following links.</p>
+<form id="page-search" class="filters" autocomplete="off">
+<input type="hidden" name="csrf" value="{{session.csrf}}">
+<select name="source" aria-label="Onion page" required {% if not sources %}disabled{% endif %}>
+{% if sources|length > 1 %}<option value="*">All configured pages ({{sources|length}})</option>{% endif %}
+{% for url in sources %}<option value="{{url}}">{{url}}</option>{% else %}<option>No onion page configured</option>{% endfor %}
+</select>
+<input name="query" aria-label="Page search query" type="search" placeholder="Enter a word or phrase" maxlength="160" spellcheck="false" required {% if not sources %}disabled{% endif %}>
+<select name="mode" aria-label="Match type"><option value="partial">Contains</option><option value="exact">Whole phrase</option></select>
+<button class="primary" {% if not sources %}disabled{% endif %}>Search page</button>
+</form>
+<div class="line"><label><input id="remember" type="checkbox"> Remember queries until reload</label>
+<button id="forget">Clear search</button></div>
+<div id="recent"></div>
+<progress id="search-progress" hidden></progress>
+<div id="page-result" role="status"></div>
+</section>
+<div class="grid" data-view="overview">
 <section class="panel"><div class="line"><h2>Alert activity</h2>
 <select id="period" aria-label="Activity period"><option value="7">Last 7 days</option><option value="14">Last 14 days</option></select></div>
 <div id="bars"></div></section>
@@ -15,7 +42,7 @@
 {% for state in states %}<p><i></i>{{state}} <b></b></p>{% endfor %}
 </div></div></section>
 </div>
-<section class="panel log">
+<section class="panel log" data-view="overview alerts reports">
 <div class="line"><h2>Alert history <span id="count"></span></h2>
 <div class="filters">
 <input type="search" placeholder="Search site or keyword" aria-label="Search site or keyword" id="query">
@@ -38,4 +65,5 @@
 <p role="alert" id="error"></p><div class="line"><button type="button" id="cancel">Cancel</button><button class="primary">Save review</button></div>
 </form></dialog>
 <script src="/static/dashboard.js"></script>
+<script src="/static/workspace.js"></script>
 {% endblock %}

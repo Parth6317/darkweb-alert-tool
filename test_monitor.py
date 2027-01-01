@@ -18,19 +18,18 @@ class MonitorTests(unittest.TestCase):
         self.addCleanup(database.stop)
         self.client = app.test_client()
         with self.client.session_transaction() as sess:
-            sess.update(signed_in=True, csrf="test")
+            sess["csrf"] = "test"
 
-    def test_auth(self):
+    def test_direct_access(self):
         client = app.test_client()
-        self.assertEqual(client.get("/").status_code, 302)
-        self.assertEqual(client.get("/api/alerts").status_code, 401)
-        client.get("/login")
+        response = client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Alert overview", response.data)
+        self.assertEqual(client.get("/api/alerts").status_code, 200)
         with client.session_transaction() as sess:
             token = sess["csrf"]
-        with patch.dict(app.config, PASSWORD="example"):
-            for password, code in [("wrong", 401), ("example", 200)]:
-                client.post("/login", data=dict(password=password, csrf=token))
-                self.assertEqual(client.get("/api/alerts").status_code, code)
+        self.assertEqual(client.post("/notifications", data={"csrf": token}).status_code, 302)
+        self.assertEqual(client.get("/", base_url="http://outside.invalid").status_code, 400)
 
     def test_review(self):
         db.init_db()
@@ -86,7 +85,7 @@ class MonitorTests(unittest.TestCase):
 
     def test_download(self):
         import csv
-        self.assertEqual(app.test_client().get("/reports/alerts.csv").status_code, 302)
+        self.assertEqual(app.test_client().get("/reports/alerts.csv").status_code, 200)
         db.init_db()
         db.record_check("a,b", ["=1+1"])
         response = self.client.get("/reports/alerts.csv")
@@ -117,11 +116,8 @@ class MonitorTests(unittest.TestCase):
 
     def test_health(self):
         client = app.test_client()
-        with patch.dict(app.config, PASSWORD="local"):
-            self.assertEqual(client.get("/healthz").json, {"status": "ok"})
-            with patch.object(db, "DB_FILE", db.DB_FILE.parent):
-                self.assertEqual(client.get("/healthz").status_code, 503)
-        with patch.dict(app.config, PASSWORD=None):
+        self.assertEqual(client.get("/healthz").json, {"status": "ok"})
+        with patch.object(db, "DB_FILE", db.DB_FILE.parent):
             self.assertEqual(client.get("/healthz").status_code, 503)
 
     def test_backup_and_recovery(self):
@@ -154,3 +150,65 @@ class MonitorTests(unittest.TestCase):
         with self.assertRaises(sqlite3.DatabaseError):
             snapshot(db.DB_FILE, output)
         self.assertFalse(output.exists())
+
+    @patch("page_search.ONION_SITES", ["http://fixture.onion/"])
+    @patch("page_search.requests.Session.get")
+    def test_page_search(self, get):
+        response = get.return_value.__enter__.return_value
+        response.status_code = 200
+        response.headers = {"Content-Type": "text/html"}
+        response.iter_content.return_value = [b"<script>a.b</script><p>A.B aXb a.b</p>"]
+        data = dict(csrf="test", source="http://fixture.onion/", query="a.b")
+        result = self.client.post("/api/search", data=data)
+        self.assertEqual(result.json["count"], 2)
+        self.assertEqual(get.call_args.args, (data["source"],))
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+        self.assertTrue(get.call_args.kwargs["proxies"]["http"].startswith("socks5h://"))
+        self.assertFalse(db.DB_FILE.exists())
+        data["query"] = "other"
+        self.assertEqual(self.client.post("/api/search", data=data).json["count"], 0)
+        response.status_code = 302
+        self.assertEqual(self.client.post("/api/search", data=data).status_code, 502)
+        get.side_effect = requests.Timeout()
+        self.assertEqual(self.client.post("/api/search", data=data).status_code, 502)
+
+    @patch("page_search.ONION_SITES", ["http://fixture.onion/"])
+    @patch("page_search.requests.Session.get")
+    def test_search_rejects_invalid_input(self, get):
+        data = dict(source="http://fixture.onion/", query="sample")
+        self.assertEqual(self.client.post("/api/search", data=data).status_code, 403)
+        data["csrf"] = "test"
+        for value in ["", "  ", "a"*161]:
+            self.assertEqual(self.client.post("/api/search", data=dict(data, query=value)).status_code, 400)
+        for url in ["http://other.onion/", "https://example.org/.onion"]:
+            self.assertEqual(self.client.post("/api/search", data=dict(data, source=url)).status_code, 400)
+        get.assert_not_called()
+
+    @patch("page_search.requests.Session.get")
+    def test_phrase_boundaries(self, get):
+        from page_search import search_page
+        response = get.return_value.__enter__.return_value
+        response.status_code = 200
+        response.headers = {"Content-Type": "text/plain"}
+        response.encoding = "utf8"
+        response.iter_content.return_value = [b"monitor TOR tor-browser"]
+        url = "http://fixture.onion/"
+        self.assertEqual(search_page(url, "tor")["count"], 3)
+        result = search_page(url, "tor", "exact")
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["excerpts"][0]["hit"], "TOR")
+
+    @patch("tor_status.listening", return_value=False)
+    def test_proxy_offline(self, listening):
+        status = self.client.get("/api/tor").json
+        self.assertFalse(status["online"])
+        self.assertIsNone(status["progress"])
+
+    @patch("tor_status.socket.create_connection")
+    def test_proxy_protocol(self, connect):
+        import tor_status
+        sock = connect.return_value.__enter__.return_value
+        sock.recv.return_value = b"HT"
+        self.assertFalse(tor_status.listening())
+        sock.recv.return_value = bytes([5, 0])
+        self.assertTrue(tor_status.listening())

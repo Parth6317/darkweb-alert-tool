@@ -126,14 +126,13 @@ form.onsubmit = async event => {
     if (selected === row) dialog.close();
     charts(); render();
   } catch {
-    $('error').textContent = 'Save failed. Refresh and sign in again if needed.';
+    $('error').textContent = 'Save failed. Refresh and try again.';
   }
 };
 charts(); render();
 setInterval(async () => {
   try {
     const response = await fetch('/');
-    if (response.redirected) return location.replace('/login');
     if (!response.ok) throw Error();
     const doc = new DOMParser().parseFromString(await response.text(),'text/html');
     if (dialog.open) return;

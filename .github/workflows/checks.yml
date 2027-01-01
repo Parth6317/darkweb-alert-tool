@@ -21,8 +21,6 @@ jobs:
   container:
     needs: tests
     runs-on: ubuntu-latest
-    env:
-      DASHBOARD_PASSWORD: temporary-ci-only
     steps:
       - uses: actions/checkout@v4
         with:

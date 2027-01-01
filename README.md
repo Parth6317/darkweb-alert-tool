@@ -8,7 +8,7 @@ never starts a network check.
 
 ![Dashboard with daily activity, status breakdown and sample alerts](docs/dashboard.png)
 
-*Screenshots use fictional data.* [Deployment and recovery](docs/operations.md) ? [Release notes](CHANGELOG.md)
+*Screenshots use fictional data.* [Deployment and recovery](docs/operations.md) | [Release notes](CHANGELOG.md)
 
 
 Use only with sources you have permission to monitor.
@@ -26,11 +26,42 @@ python -m venv .venv
 ~~~
 
 Open http://127.0.0.1:5000. The dashboard works before the first scan.
-Sign in using the temporary password printed in the terminal at startup.
-Alternatively set DASHBOARD_PASSWORD before starting the app. The temporary
-password changes on restart. Restarting also invalidates existing sessions.
-Keep this single-user server local. Both the dashboard and /api/alerts require
-a signed-in session.
+Anyone who can reach the dashboard can view and change local records without
+a password. Keep the service on 127.0.0.1 and avoid public tunnels.
+
+## Search an onion page
+
+Manual search defaults to the [Tor Project's public onion homepage](https://onion.torproject.org/)
+when no onion source is configured. Try searching for "Tor". This fallback
+does not change scheduled checks. To replace it, set ONION_SEARCH_URL in the dashboard environment or add an authorized HTTP
+or HTTPS .onion page to ONION_SITES in config.py. Restart the dashboard.
+The default example.com entry is excluded. For Compose use ONION_SEARCH_URL
+and set TOR_PROXY to a socks5h proxy reachable from the dashboard container.
+Native search defaults to socks5h://127.0.0.1:9050.
+
+Open **Live search** and select one page or all configured pages.
+Contains matches substrings. Whole phrase requires word boundaries.
+Both ignore case and normalize spaces. Results show per-page counts and
+up to three highlighted excerpts. Search never follows redirects, visits
+linked pages, executes page scripts or sends Telegram alerts. It supports
+HTML and plain text up to 2 MB per page. Cancel stops further pages, but
+an in-flight server request may finish. Optional recent queries stay in
+page memory only. Clear search removes queries and results.
+
+![Multi-page search with fictional results](docs/search.png)
+
+## Tor status
+
+The status page checks the configured SOCKS endpoint every 15 seconds.
+A responding proxy does not guarantee that a particular site is reachable.
+For Windows portable startup, put the absolute path of a verified Tor Expert
+Bundle 16.0.4 Windows x64 directory in an untracked .tor-home file alongside
+app.py. The folder should contain tor/tor.exe and data/. The dashboard
+checks the expected executable hash before launching. Run python app.py
+using the default loopback proxy. It reuses an existing proxy or attempts
+startup every 30 seconds if the client exits. The client can remain running
+after the dashboard closes. Remove .tor-home and restart the dashboard to
+disable supervision. Docker and Waitress use an independently managed proxy.
 
 ## Review incidents
 

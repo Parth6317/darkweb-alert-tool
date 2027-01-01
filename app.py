@@ -1,18 +1,19 @@
 import csv
 import io
-import os
 import secrets
 import sqlite3
 from datetime import timedelta
 
 from flask import Response, Flask, abort, jsonify, redirect, render_template, request, session
 import db
+import page_search
+import tor_status
+import requests
 from db import dashboard, review
 
 app = Flask(__name__)
 app.config.update(
     SECRET_KEY=secrets.token_bytes(32),
-    PASSWORD=os.getenv("DASHBOARD_PASSWORD"),
     SESSION_COOKIE_SAMESITE="Strict",
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
     MAX_CONTENT_LENGTH=8192,
@@ -30,10 +31,8 @@ def protect():
         token = request.form.get("csrf", "")
         if not token or not secrets.compare_digest(token.encode(), session.get("csrf", "").encode()):
             abort(403)
-    if request.endpoint != "login" and not session.get("signed_in"):
-        if request.path.startswith("/api/"):
-            abort(401)
-        return redirect("/login")
+    elif "csrf" not in session:
+        session["csrf"] = secrets.token_hex(24)
 
 
 @app.after_request
@@ -46,30 +45,13 @@ def headers(response):
     return response
 
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    session.setdefault("csrf", secrets.token_hex(24))
-    password = app.config["PASSWORD"]
-    if request.method == "POST" and password:
-        if secrets.compare_digest(password.encode(), request.form.get("password", "").encode()):
-            session.clear()
-            session.permanent = True
-            session.update(signed_in=True, csrf=secrets.token_hex(24))
-            return redirect("/")
-    return render_template("login.html", configured=bool(password),
-                           failed=request.method == "POST")
-
-
-@app.post("/logout")
-def logout():
-    session.clear()
-    return redirect("/login")
+@app.get("/login")
+def legacy_login():
+    return redirect("/")
 
 
 @app.get("/healthz")
 def health():
-    if not app.config["PASSWORD"]:
-        return jsonify(status="unavailable"), 503
     try:
         db.init_db()
     except sqlite3.Error:
@@ -80,7 +62,33 @@ def health():
 @app.get("/")
 def index():
     rows, last = dashboard()
-    return render_template("index.html", alerts=rows, last=last, states=STATES, levels=LEVELS)
+    return render_template("index.html", alerts=rows, last=last, states=STATES, levels=LEVELS,
+                           sources=page_search.sources())
+
+
+@app.get("/api/tor")
+def tor():
+    return jsonify(tor_status.status())
+
+
+@app.post("/api/search")
+def search():
+    query = " ".join(request.form.get("query", "").split())
+    mode = request.form.get("mode", "partial")
+    if mode not in ("partial", "exact"):
+        return jsonify(error="Unknown search mode."), 400
+    source = request.form.get("source", "")
+    if not query or len(query) > 160 or source not in page_search.sources():
+        return jsonify(error="Choose a configured source and enter 1 to 160 characters."), 400
+    try:
+        result = page_search.search_page(source, query, mode)
+    except requests.RequestException:
+        return jsonify(error="Source unreachable. Check Tor and the configured address."), 502
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 502
+    except LookupError:
+        return jsonify(error="Unsupported page encoding."), 502
+    return jsonify(result)
 
 
 @app.get("/api/alerts")
@@ -134,7 +142,5 @@ def report():
 
 
 if __name__ == "__main__":
-    if not app.config["PASSWORD"]:
-        app.config["PASSWORD"] = secrets.token_urlsafe(16)
-        print("Dashboard password for this run:", app.config["PASSWORD"])
+    tor_status.start()
     app.run(host="127.0.0.1", port=5000, debug=False)

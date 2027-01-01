@@ -1,6 +1,8 @@
 *
 !requirements.txt
 !app.py
+!tor_status.py
+!page_search.py
 !db.py
 !maintenance.py
 !main.py

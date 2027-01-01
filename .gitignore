@@ -1,3 +1,4 @@
+.tor-home
 .venv/
 __pycache__/
 *.db*
