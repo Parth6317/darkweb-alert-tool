@@ -1,17 +1,18 @@
 import requests
 from config import BOT_TOKEN, CHAT_ID
 
+
 def send_alert(message):
-    if BOT_TOKEN == "YOUR_BOT_TOKEN_HERE":
-        print("[ALERT - Telegram skipped, no token set]")
-        return
+    if not BOT_TOKEN or not CHAT_ID:
+        return False
     try:
-        url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-        payload = {"chat_id": CHAT_ID, "text": message}
-        res = requests.post(url, data=payload, timeout=10)
-        if res.status_code == 200:
-            print("[ALERT] Telegram message sent!")
-        else:
-            print(f"[ALERT] Telegram error: {res.text}")
-    except Exception as e:
-        print(f"[ALERT ERROR] {e}")
+        response = requests.post(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+            data={"chat_id": CHAT_ID, "text": message}, timeout=10,
+        )
+        if response.status_code == 200:
+            return True
+    except requests.RequestException:
+        pass  # Request exceptions can include the bot token.
+    print("Telegram delivery failed. Check the local dashboard.")
+    return False

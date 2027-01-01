@@ -1,0 +1,45 @@
+name: Monitor checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v
+      - run: node --check static/dashboard.js
+  container:
+    needs: tests
+    runs-on: ubuntu-latest
+    env:
+      DASHBOARD_PASSWORD: temporary-ci-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose --profile manual config --quiet
+      - run: docker compose up --build --wait --wait-timeout 100 dashboard
+      - run: curl --fail http://127.0.0.1:5000/healthz
+      - name: Package tested dashboard
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          docker tag "$(docker compose images -q dashboard)" monitor-dashboard:local
+          docker save monitor-dashboard:local | gzip > dashboard.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: dashboard-image
+          path: dashboard.tar.gz
+          if-no-files-found: error
+      - run: docker compose down
+        if: always()
